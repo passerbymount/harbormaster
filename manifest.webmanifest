@@ -1,0 +1,21 @@
+{
+  "name": "Harbormaster",
+  "short_name": "Harbormaster",
+  "description": "Fair Catan board generator with pre-assigned starting settlements, roads, and ports for 3–6 players.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f2eee5",
+  "theme_color": "#f2eee5",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

@@ -12,6 +12,8 @@
 <meta name="author" content="Sushobhith Sharma">
 <meta name="theme-color" content="#f2eee5">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230d1311'/><circle cx='16' cy='16' r='9' fill='none' stroke='%23c58a5c' stroke-width='3.5'/></svg>">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-192.png">
 
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Harbormaster">
@@ -1650,6 +1652,13 @@ if(phState!=="off"&&"IntersectionObserver" in window){
 }
 loadAnalytics();
 })();
+</script>
+<script>
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
 </script>
 
 </body>
