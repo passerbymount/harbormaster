@@ -95,7 +95,7 @@ const FAMILIES = ['Manrope', 'Instrument Serif'];
 // TP-45 (D-033): every test:* script except test:quick runs in CI
 {
   const scripts = Object.keys(JSON.parse(readFileSync(`${dir}/package.json`, 'utf8')).scripts || {})
-    .filter(k => /^test:/.test(k) && k !== 'test:quick' && k !== 'test:pwa');
+    .filter(k => /^test:/.test(k) && k !== 'test:quick');
   const ci = readFileSync(`${dir}/.github/workflows/ci.yml`, 'utf8');
   check(scripts.length > 0, `TP-45 package.json has test:* scripts besides test:quick (${scripts.join(', ')})`);
   for (const name of scripts) {

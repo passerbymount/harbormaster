@@ -1,6 +1,10 @@
 // PWA tests: TP-20 (manifest linked and valid) and TP-21 (service worker registers;
 // second load with network blocked renders the board).
 // Usage: node test/test_pwa.mjs "$PWD"
+//
+// CI step to add to .github/workflows/ci.yml:
+//   - name: PWA manifest and service worker
+//     run: npm run test:pwa
 import { chromium } from 'playwright';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -62,7 +66,6 @@ const browser = await chromium.launch();
     const el = document.querySelector('link[rel="manifest"]');
     return el ? el.href : null;
   });
-  // Test name used for T1 manifest check
   check(
     manifestHref !== null && manifestHref.endsWith('manifest.webmanifest'),
     `TP-20 link[rel=manifest] href ends with manifest.webmanifest (${manifestHref})`
@@ -72,7 +75,6 @@ const browser = await chromium.launch();
     const el = document.querySelector('link[rel="apple-touch-icon"]');
     return el ? el.href : null;
   });
-  // Test name used for T1 apple-touch-icon check
   check(
     appleHref !== null && appleHref.endsWith('icon-192.png'),
     `TP-20 link[rel=apple-touch-icon] href ends with icon-192.png (${appleHref})`
@@ -158,10 +160,9 @@ const browser = await chromium.launch();
   check(cacheKeys.some(u => u.endsWith('/fonts/instrument-serif-latin.woff2')),
     `TP-21 cache contains entry for instrument-serif-latin.woff2`);
 
-  // T3 offline: block all network requests and reload — board should still draw from SW cache.
+  // T3 offline: block all network and reload — board must still draw from SW cache.
   await page.route('**/*', route => route.abort());
   await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
-  // Give the SW time to respond and the app to render.
   await page.waitForTimeout(4000);
   const polygons = await page.evaluate(() =>
     document.querySelectorAll('#board polygon').length

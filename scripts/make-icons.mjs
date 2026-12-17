@@ -21,7 +21,7 @@ const svgText = decodeURIComponent(svgDataUri.replace('data:image/svg+xml,', '')
 // Serve a minimal local HTTP page so we can use canvas.
 const server = createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/html' });
-  res.end(`<!doctype html><html><body></body></html>`);
+  res.end('<!doctype html><html><body></body></html>');
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const port = server.address().port;
@@ -46,7 +46,6 @@ for (const size of SIZES) {
     canvas.height = size;
     const ctx = canvas.getContext('2d');
     ctx.drawImage(img, 0, 0, size, size);
-    // Return base64-encoded PNG
     const dataUrl = canvas.toDataURL('image/png');
     URL.revokeObjectURL(url);
     return dataUrl.split(',')[1];
