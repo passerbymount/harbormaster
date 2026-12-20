@@ -7,7 +7,7 @@ in `DECISIONS.md`; test ids in `TEST_PLAN.md`. Architecture is `CLAUDE.md` at th
 The project is a weekend side project and a Koduo dogfood repo. It does not compete with Koduo for
 weekday time (vault `ACTION_BOARD.md`).
 
-## Current State (Last Updated: 2026-12-06)
+## Current State (Last Updated: 2026-12-20)
 
 <!-- Now = the single current focus. Per-step detail lives in that step's Status line, never here. -->
 
@@ -129,7 +129,7 @@ plan step is what turns it into a spec; the TP ids in `TEST_PLAN.md` are what th
 
 | # | Task | Touches | Exit condition |
 |---|------|---------|----------------|
-| 1.1 | **Installable on phones (PWA).** `manifest.webmanifest`, a service worker that caches `index.html`, the og image and `/fonts/*` (two woff2), `theme_color`/`background_color` for both Night `#0d1311` and Day `#f2eee5`, icons. Works offline once opened. | new files + `<head>` | Lighthouse PWA installable; airplane-mode reload renders a board; `test_page` green. TP-20..22 |
+| 1.1 | **Installable on phones (PWA).** `manifest.webmanifest`, a service worker that caches `index.html`, the og image and `/fonts/*` (two woff2), `theme_color`/`background_color` for both Night `#0d1311` and Day `#f2eee5`, icons. Works offline once opened. **Live 2026-12-20** as a Koduo AI task (issue #23, PR #24, merge `5bd2ee1`; the CI step and the two icons were added by hand in `361bb95`, because Koduo does not write `.github/workflows/` and the icon script was never run). CI green on the PR and on `main`, `verify_live` 11/11, the manifest, both icons and `sw.js` return 200 on `harbormaster.fyi`. **Differs from this row:** the manifest carries the Day colours only (`#f2eee5`); no Lighthouse run and no install on a real phone yet. **Known problem, open:** `sw.js` serves cache-first from a fixed cache name `harbormaster-v1`, so a returning visitor keeps the `index.html` they first cached; a later deploy reaches them only if `sw.js` itself changes (bump the cache name, or fetch the page network-first). | new files + `<head>` | Lighthouse PWA installable; airplane-mode reload renders a board; `test_page` green. TP-20..22 |
 | 1.2 | **Usage analytics. Built in-house, not a Koduo task (D-035).** PostHog US cloud (D-041, reversing the EU host of D-036), cookieless always, every automatic capture off (D-036); own loader, no-op without a key or off `harbormaster.fyi` (D-037). Twelve events (D-038): `page_open` (`shared`, `today`), `board_new`, `board_today`, `board_reroll`, `players_set`, `map_toggle`, `mode_toggle`, `option_toggle`, `link_copy`, `save_image`, `print`, `theme_toggle`; `tip_click` ships with 1.4. No PII, no cookie, no banner, no visible privacy line for now (founder, 2026-12-05). | script tail + a `track()` helper | Each event fires once per click in `test_ui`; TP-23..25 stubbed, TP-48 against the real `array.js`. Live once the founder has created the EU project, switched cookieless on in its settings and pasted the key. |
 | 1.3 | **Deploy on merge.** GitHub Action: on push to `main` and CI green, `vercel deploy --prod` then the alias step from `CLAUDE.md`, then a smoke check of `/og-image.png` → 200. Ends the manual two-step. | `.github/workflows/deploy.yml`, docs | A docs-only merge produces a live deploy with the alias moved; `CLAUDE.md` deploy section updated. TP-26 |
 | 1.4 | **Tip link.** Footer "Buy me a coffee" (D-004, platform D-009) and one short line under the fairness note, in the Tide layout (D-021). Copy is the founder's (D-005). Element id `#tipLink` so 1.2 can count clicks. **Built in-house and live 2026-12-06** (D-055, D-059): shown after a successful Copy link, Save image or Print instead of under every board; `#tipLinkFoot` in the footer; `#tipLinkTop`, a round cup-with-`$` button in the header left of `#theme`, added the same night (D-060, reversing D-059's "no header icon"); `tip_click` with `place` `action` / `footer` / `top`. | footer HTML + one line under the tiles | Link present in both themes, print layout hides it, `test_ui` asserts id. TP-27, TP-59 |
@@ -137,7 +137,7 @@ plan step is what turns it into a spec; the TP ids in `TEST_PLAN.md` are what th
 | 1.5 | **Share the board as an image.** "Save image" button exports the SVG board (plus the player cards in fair mode) as a PNG for WhatsApp, Reddit and BGG. Include the classic sea ring (a CSS `clip-path` on `.boardwrap`, not part of the SVG) and honour the active theme. Button in the secondary row next to `#today`. Client-side only. | one function + one toolbar button | PNG downloads at 2x, matches the on-screen theme, golden untouched. TP-28..29 |
 
 - **Status:** 1.5 posted 2026-10-29 as #20 (AI solver, `bounty-12.60`; the label carries Koduo's fee on top of
-  the D-010 $12). 1.1, 1.3 and 1.4 drafted 2026-10-26, not yet posted. **1.2 built in-house 2026-12-05**
+  the D-010 $12). 1.1 posted 2026-12-17 as #23 and merged 2026-12-20 (PR #24, see its row). 1.3 and 1.4 drafted 2026-10-26; 1.4 was then built in-house. **1.2 built in-house 2026-12-05**
   (attended /orchestrate, D-035..D-040 written first; one Opus worktree built `index.html`, the
   `test_ui` section and `test/test_analytics_live.mjs`; one review round, which made `before_send` drop
   the library's own `$set` event). `npm test` green from the landed tree: golden identical, ui 306/306,

@@ -200,9 +200,10 @@ node test/test_page.mjs "$PWD"               # render/theme/constraint smoke tes
 node test/test_ui.mjs "$PWD"                 # toolbar, hash, copy link, history, Today's board TP-41..44, analytics TP-23..25, tagged links / FAQ / feedback TP-49..52, tidy pass TP-54..58, 60, 61, tip link TP-27/59 (493 assertions)
 node test/test_tide.mjs "$PWD"               # TP-35..38 theme, ids, 390px layout, contrast; TP-47 tile hue/ΔE; TP-54/56/60 tiles, legend, hairlines at 390 and 320px
 node test/test_assets.mjs "$PWD"             # TP-39/40 fonts + og; TP-45 CI runs every suite; TP-46 previews current
+node test/test_pwa.mjs "$PWD"                # TP-20/21 manifest, icons, service worker, offline board (16 checks)
 ```
 
-`npm test` runs all six, and so does CI (`.github/workflows/ci.yml`, all six since 2026-10-28; TP-45
+`npm test` runs all seven, and so does CI (`.github/workflows/ci.yml`, six since 2026-10-28, `test_pwa` since 2026-12-20; TP-45
 fails if a `test:*` script is missing from it). TP-46 goes red locally when `docs/assets/board-day.png`
 or `demo.gif` is older than `index.html`: re-run `scripts/render-og.mjs "$PWD"` and
 `scripts/make-demo-gif.mjs` after any visible change (both skip their mtime half under `CI`). `test_tide` and `test_assets`

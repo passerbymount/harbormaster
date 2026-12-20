@@ -8,6 +8,7 @@ Existing suites (all run in CI on every PR, `.github/workflows/ci.yml`):
 | Page | `test/test_page.mjs` | render, theme, constraint smoke |
 | Golden | `test/test_golden.mjs` | classic output byte-identical to `test/golden_classic.json` (protects shared links) |
 | UI | `test/test_ui.mjs` | toolbar, hash, copy-link, history, toggles, analytics events, footer FAQ and feedback link, Step 3c tidy pass, tip link (493 assertions) |
+| PWA | `test/test_pwa.mjs` | manifest and icons linked and valid; service worker caches the page and a board draws offline (TP-20, TP-21; 16 checks) |
 
 Rule: a guard is proven by making it fail first. A test that has never been red is not a test.
 
@@ -15,9 +16,9 @@ Rule: a guard is proven by making it fail first. A test that has never been red 
 
 | Id | Task | Assertion |
 |---|---|---|
-| TP-20 | 1.1 | `manifest.webmanifest` served, linked from `<head>`, valid per Lighthouse PWA audit |
-| TP-21 | 1.1 | service worker registers; second load with network blocked renders a board |
-| TP-22 | 1.1 | `test_golden` unchanged (no script change in the generation path) |
+| TP-20 | 1.1 | `manifest.webmanifest` served, linked from `<head>`, valid per Lighthouse PWA audit. **Green 2026-12-20** (`test/test_pwa.mjs`, 9 checks: both `<head>` links, name, display, start_url, both colours, both icon sizes). The Lighthouse half has not been run. Written by Koduo's test writer; not broken by hand to see it fail |
+| TP-21 | 1.1 | service worker registers; second load with network blocked renders a board. **Green 2026-12-20** (`test_pwa`, 7 checks: worker active, five cache entries, 19 hexes drawn offline). Not broken by hand to see it fail |
+| TP-22 | 1.1 | `test_golden` unchanged (no script change in the generation path). **Green 2026-12-20** on the merged tree |
 | TP-23 | 1.2 | D-038: each of the twelve events fires exactly once per matching click with its props (`test_ui`, `array.js` stubbed by a route); nothing on a pressed-segment click or Back; `page_open.shared` true on a fresh `#s=` link, false with no hash and after a reload; events sent before the script loads arrive once. `tip_click` joins with 1.4. **Green 2026-12-05** (`test_ui` 306/306, 224 before); red on the unchanged page (56 FAIL lines), with `track("board_new")` doubled, and with a `track()` moved into `generate()` (22 FAIL lines incl. `Back sends nothing`) **`tip_click` joined 2026-12-06** (fifteen events): `#tipLink` / `#tipLinkFoot` steps with `place` action / footer; red with the footer link's `track()` removed (3 FAIL lines) **`place:"top"` joined 2026-12-06 (D-060):** exactly three `tip_click`; red with the header link sending `place:"header"` |
 | TP-24 | 1.2 | D-036: after a session that presses every control, `document.cookie` is empty, `localStorage` holds no key but `hm-theme`, `sessionStorage` is empty; the recorded `init` config equals D-036 key by key; `before_send` returns `null` for `$set` and strips the hash. **Green 2026-12-05**; red with a `localStorage.setItem("x","1")` in the loader, with `autocapture: true`, with the strip limited to `properties`, and with the `$`-drop absent. The cookie half cannot go red on `file://` (Chromium ignores cookies there); TP-48 carries it |
 | TP-25 | 1.2 | D-037: with `array.js` aborted the board draws, every control works, no page error; with no override (how every other suite loads the page) no request goes to a `posthog.com` host. **Green 2026-12-05**; red with the `try/catch` removed (13 page errors, board not drawn; the per-control spot checks stayed green because each handler updates the page before `track` runs) and with the host condition removed and a key set (`array.js` requested) |
