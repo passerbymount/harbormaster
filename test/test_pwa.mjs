@@ -322,8 +322,8 @@ async function swControlling(page) {
 }
 
 // ── TP-64 / TP-65: SW timeout and error-status fallback ──
-// A third dedicated server: server3SlowMs delays /index.html responses;
-// server3Error makes /index.html return HTTP 500.
+// A third dedicated server: server3SlowMs delays only /index.html responses;
+// server3Error makes /index.html return HTTP 500. All other paths answer immediately.
 let server3SlowMs = 0;
 let server3Error = false;
 const server3 = createServer((req, res) => {
@@ -331,11 +331,7 @@ const server3 = createServer((req, res) => {
   if (pathname === '/') pathname = '/index.html';
   const handler = () => {
     if (pathname === '/index.html') {
-      if (server3Error) {
-        res.writeHead(500);
-        res.end('Internal Server Error');
-        return;
-      }
+      if (server3Error) { res.writeHead(500); res.end('Internal Server Error'); return; }
       res.writeHead(200, { 'Content-Type': MIME['.html'] });
       res.end(indexHtml);
       return;
@@ -350,7 +346,9 @@ const server3 = createServer((req, res) => {
       res.end('Not found');
     }
   };
-  if (server3SlowMs > 0) setTimeout(handler, server3SlowMs); else handler();
+  // Only delay /index.html; every other path answers at once.
+  if (server3SlowMs > 0 && pathname === '/index.html') setTimeout(handler, server3SlowMs);
+  else handler();
 });
 await new Promise(resolve => server3.listen(0, '127.0.0.1', resolve));
 const base3 = `http://127.0.0.1:${server3.address().port}`;
@@ -367,12 +365,12 @@ const base3 = `http://127.0.0.1:${server3.address().port}`;
     await page64.waitForFunction(() => document.querySelectorAll('#board polygon').length > 0, null, { timeout: 15000 });
     await swControlling(page64);
 
-    // Reload with server responding slowly (6 s): SW must fall back to cache within 3 s.
+    // Reload with server responding slowly (6 s): SW must fall back to cache within ~3 s.
     server3SlowMs = 6000;
     const t = Date.now();
     await page64.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
-    await page64.waitForFunction(() => document.querySelectorAll('#board polygon').length > 0, null, { timeout: 10000 }).catch(() => {});
     const elapsed = Date.now() - t;
+    await page64.waitForFunction(() => document.querySelectorAll('#board polygon').length > 0, null, { timeout: 10000 }).catch(() => {});
     const polygons64 = await page64.evaluate(() => document.querySelectorAll('#board polygon').length).catch(() => 0);
     check(elapsed < 5000,
       `TP-64 SW fell back to cache within 3 s on a slow server (took ${elapsed} ms)`);
