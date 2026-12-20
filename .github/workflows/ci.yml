@@ -49,3 +49,6 @@ jobs:
 
       - name: Self-hosted fonts and link preview
         run: npm run test:assets
+
+      - name: Installable app and offline use
+        run: npm run test:pwa
