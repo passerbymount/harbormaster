@@ -1,5 +1,6 @@
 // Harbormaster service worker — harbormaster-v1
-// Pre-caches the shell on install; serves cache-first with network fallback.
+// Pre-caches the shell on install; navigation requests are network-first;
+// all other GET requests are served cache-first with network fallback.
 const CACHE = 'harbormaster-v1';
 const PRECACHE = [
   '/',
@@ -30,6 +31,25 @@ self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
+  // Network-first for navigation requests (HTML page loads).
+  const isNavigation = event.request.mode === 'navigate' ||
+    url.pathname === '/' || url.pathname === '/index.html';
+
+  if (isNavigation) {
+    event.respondWith(
+      fetch(event.request).then(response => {
+        // Save the fresh response into the cache for offline use.
+        if (response.ok && url.origin === self.location.origin) {
+          const clone = response.clone();
+          caches.open(CACHE).then(cache => cache.put(event.request, clone));
+        }
+        return response;
+      }).catch(() => caches.match(event.request).then(cached => cached || caches.match('/index.html')))
+    );
+    return;
+  }
+
+  // Cache-first for all other GET requests (assets, fonts, images, etc.).
   event.respondWith(
     caches.match(event.request).then(cached => {
       if (cached) return cached;

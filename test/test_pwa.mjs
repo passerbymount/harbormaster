@@ -1,5 +1,6 @@
-// PWA tests: TP-20 (manifest linked and valid) and TP-21 (service worker registers;
-// second load with network blocked renders the board).
+// PWA tests: TP-20 (manifest linked and valid), TP-21 (service worker registers;
+// second load with network blocked renders the board), TP-62 (network-first HTML after a
+// deploy; offline copy is the newest seen) and TP-63 (board draws offline from that copy).
 // Usage: node test/test_pwa.mjs "$PWD"
 //
 // CI step to add to .github/workflows/ci.yml:
