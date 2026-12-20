@@ -32,10 +32,12 @@ const MIME = {
   '.txt':   'text/plain',
 };
 
-// Start a local HTTP server serving the repo root.
+// Start a local HTTP server serving the repo root. requestLog records each path it is asked for.
+const requestLog = [];
 const server = createServer((req, res) => {
   let pathname = req.url.split('?')[0];
   if (pathname === '/') pathname = '/index.html';
+  requestLog.push(pathname);
   const filepath = join(dir, pathname);
   if (existsSync(filepath) && statSync(filepath).isFile()) {
     const ext = extname(filepath).toLowerCase();
@@ -173,8 +175,154 @@ const browser = await chromium.launch();
   await ctx.close();
 }
 
+// ── TP-62 / TP-63: network-first HTML after a deploy; offline after a refreshed visit ──
+// A second server on its own port: its own origin, service worker and cache. serveV2 flips the
+// page to a "deploy" carrying a marker comment. Offline is real: context.setOffline(true) and the
+// server is closed, so neither the page nor the service worker can reach it.
+let serveV2 = false;
+const indexHtml = readFileSync(join(dir, 'index.html'), 'utf8');
+const indexV2 = indexHtml.replace('</body>', '<!-- v2 -->\n</body>');
+const server2 = createServer((req, res) => {
+  let pathname = req.url.split('?')[0];
+  if (pathname === '/') pathname = '/index.html';
+  if (pathname === '/index.html') {
+    res.writeHead(200, { 'Content-Type': MIME['.html'] });
+    res.end(serveV2 ? indexV2 : indexHtml);
+    return;
+  }
+  const filepath = join(dir, pathname);
+  if (existsSync(filepath) && statSync(filepath).isFile()) {
+    const type = MIME[extname(filepath).toLowerCase()] || 'application/octet-stream';
+    res.writeHead(200, { 'Content-Type': type });
+    res.end(readFileSync(filepath));
+  } else {
+    res.writeHead(404);
+    res.end('Not found');
+  }
+});
+await new Promise(resolve => server2.listen(0, '127.0.0.1', resolve));
+const base2 = `http://127.0.0.1:${server2.address().port}`;
+let server2Up = true;
+async function stopServer2() {
+  if (!server2Up) return;
+  server2Up = false;
+  server2.closeAllConnections?.();
+  await new Promise(resolve => server2.close(() => resolve()));
+}
+
+// Wait until the service worker is active and controls this page (gives up after 8 s).
+async function swControlling(page) {
+  return page.evaluate(async () => {
+    const deadline = Date.now() + 8000;
+    const reg = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise(resolve => setTimeout(() => resolve(null), 8000)),
+    ]);
+    if (!reg) return false;
+    while (!navigator.serviceWorker.controller) {
+      if (Date.now() > deadline) return false;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    return true;
+  });
+}
+
+// ── TP-62: network-first delivers fresh HTML; the cache keeps the newest network copy
+// T1 (C3): after a deploy, an online reload gets the new index.html from the network
+// T2 (C2): the network copy was saved, so an offline reload (network cut) still shows it
+// ── TP-63: the board draws from the updated cached copy while offline
+// T3 (C4): with the network still cut, the board is drawn
+{
+  const ctx2 = await browser.newContext();
+  const page2 = await ctx2.newPage();
+  try {
+    // Priming load on the first deploy (serveV2 false): the worker installs and caches the shell.
+    serveV2 = false;
+    let primed = false;
+    try {
+      await page2.goto(`${base2}/`);
+      await page2.waitForFunction(() => document.querySelectorAll('#board polygon').length > 0, null, { timeout: 15000 });
+      primed = await swControlling(page2);
+    } catch (e) {
+      console.log(`  T1 priming load error: ${e.message.split('\n')[0]}`);
+    }
+    check(primed, 'T1 TP-62 service worker is active and controls the page after the priming load');
+
+    // T1 — a new deploy is live (serveV2 true); the online reload must take it from the network.
+    serveV2 = true;
+    let t1Src = '';
+    try {
+      await page2.reload({ waitUntil: 'domcontentloaded' });
+      await page2.waitForFunction(() => document.querySelectorAll('#board polygon').length > 0, null, { timeout: 15000 }).catch(() => {});
+      t1Src = await page2.evaluate(() => document.documentElement.outerHTML);
+    } catch (e) {
+      console.log(`  T1 reload error: ${e.message.split('\n')[0]}`);
+    }
+    check(t1Src.includes('<!-- v2 -->'),
+      'T1 TP-62 network-first serves the new index.html on an online reload after a deploy');
+
+    // T2 — cut the network for real (context and server), reload: the v2 copy must come from the cache.
+    let t2Src = '';
+    try {
+      await ctx2.setOffline(true);
+      await stopServer2();
+      await page2.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+      await page2.waitForFunction(() => document.querySelectorAll('#board polygon').length > 0, null, { timeout: 15000 }).catch(() => {});
+      t2Src = await page2.evaluate(() => document.documentElement.outerHTML);
+    } catch (e) {
+      console.log(`  T2 offline reload error: ${e.message.split('\n')[0]}`);
+    }
+    check(t2Src.includes('<!-- v2 -->'),
+      'T2 TP-62 offline reload shows the v2 copy the network last saved to the cache');
+
+    // T3 — same offline page: the board must be drawn from the updated cached copy.
+    let polygons = 0;
+    try {
+      polygons = await page2.evaluate(() => document.querySelectorAll('#board polygon').length);
+    } catch (e) {
+      console.log(`  T3 evaluate error: ${e.message.split('\n')[0]}`);
+    }
+    check(polygons > 0, 'T3 TP-63 board draws offline from the updated cached copy');
+  } finally {
+    await ctx2.close();
+    await stopServer2();
+  }
+}
+
+// ── T4 (C5): non-navigation assets stay cache-first on repeat visits ──
+{
+  const ctx4 = await browser.newContext();
+  const page4 = await ctx4.newPage();
+  try {
+    // Priming load on the shared server; wait until the worker controls the page.
+    await page4.goto(`${base}/index.html`);
+    await page4.waitForFunction(() => document.querySelectorAll('#board polygon').length > 0, null, { timeout: 15000 });
+    await swControlling(page4);
+
+    // Second load: record what the server is asked for.
+    requestLog.length = 0;
+    await page4.reload({ waitUntil: 'load' }).catch(() => {});
+    await page4.waitForFunction(() => document.querySelectorAll('#board polygon').length > 0, null, { timeout: 15000 }).catch(() => {});
+    await page4.evaluate(() => document.fonts.ready).catch(() => {});
+    const fontFetches = await page4.evaluate(() =>
+      performance.getEntriesByType('resource').map(e => new URL(e.name).pathname).filter(p => p.startsWith('/fonts/'))
+    ).catch(() => []);
+    const serverFonts = requestLog.filter(p => p.startsWith('/fonts/'));
+
+    check(fontFetches.length > 0,
+      'T4 asset cache-first: the page fetches the font files on the second load');
+    check(serverFonts.length === 0,
+      'T4 asset cache-first: no font file reaches the server on the second load');
+  } catch (e) {
+    check(false, `T4 asset cache-first: no font file reaches the server on the second load (error: ${e.message.split('\n')[0]})`);
+  } finally {
+    await ctx4.close();
+  }
+}
+
 await browser.close();
 server.close();
+await stopServer2();
 
 console.log(`\n${pass + fail} checks: ${pass} passed, ${fail} failed.`);
 process.exit(process.exitCode || 0);
