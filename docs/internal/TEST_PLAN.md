@@ -8,7 +8,7 @@ Existing suites (all run in CI on every PR, `.github/workflows/ci.yml`):
 | Page | `test/test_page.mjs` | render, theme, constraint smoke |
 | Golden | `test/test_golden.mjs` | classic output byte-identical to `test/golden_classic.json` (protects shared links) |
 | UI | `test/test_ui.mjs` | toolbar, hash, copy-link, history, toggles, analytics events, footer FAQ and feedback link, Step 3c tidy pass, tip link (493 assertions) |
-| PWA | `test/test_pwa.mjs` | manifest and icons linked and valid; service worker caches the page and a board draws offline; network-first for HTML delivers fresh content after a deploy; cache updated each network visit so the offline copy is the newest seen (TP-20, TP-21, TP-62, TP-63) |
+| PWA | `test/test_pwa.mjs` | manifest and icons linked and valid; service worker caches the page and a board draws offline; network-first for HTML delivers fresh content after a deploy; cache updated each network visit; timeout and error-status fallback (TP-20, TP-21, TP-62, TP-63, TP-64, TP-65) |
 
 Rule: a guard is proven by making it fail first. A test that has never been red is not a test.
 
@@ -99,3 +99,5 @@ guard; its red is the stub check in `test_ui` TP-24.
 |---|---|---|---|
 | TP-62 | C2, C3 | `test_pwa`: after a deploy, an online reload receives the new `index.html` from the network (not the stale cached copy); the new copy is written into the cache so a subsequent offline reload also shows the new version (`<!-- v2 -->` marker present in both cases). Two checks in the same browser context using a dedicated ephemeral server with a `serveV2` flag. Network is cut for real with `context.setOffline(true)` and by closing the server. |
 | TP-63 | C4 | `test_pwa`: with the network still cut after TP-62's offline reload, `document.querySelectorAll('#board polygon').length > 0` — the board draws from the updated cached copy. |
+| TP-64 | C1 | `test_pwa`: SW falls back to the cached page within 3 s when the server responds slowly (6 s delay); two checks: elapsed time < 5 s and polygons > 0 from the cached copy. |
+| TP-65 | C1 | `test_pwa`: SW serves the cached page when the server returns HTTP 500; polygon count > 0 confirms the board renders from the cached copy, not the error response. |

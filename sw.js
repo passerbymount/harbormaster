@@ -1,6 +1,6 @@
 // Harbormaster service worker — harbormaster-v1
-// Pre-caches the shell on install; navigation requests are network-first;
-// all other GET requests are served cache-first with network fallback.
+// Pre-caches the shell on install; navigation requests are network-first (3 s
+// timeout, error-status fallback); all other GET requests are cache-first.
 const CACHE = 'harbormaster-v1';
 const PRECACHE = [
   '/',
@@ -36,16 +36,33 @@ self.addEventListener('fetch', event => {
     url.pathname === '/' || url.pathname === '/index.html';
 
   if (isNavigation) {
-    event.respondWith(
-      fetch(event.request).then(response => {
-        // Save the fresh response into the cache for offline use.
+    event.respondWith((async () => {
+      // Race the network against a 3-second timeout.
+      const networkPromise = fetch(event.request).then(response => {
+        // Save successful responses to cache (even if we already served from cache).
         if (response.ok && url.origin === self.location.origin) {
           const clone = response.clone();
           caches.open(CACHE).then(cache => cache.put(event.request, clone));
         }
         return response;
-      }).catch(() => caches.match(event.request).then(cached => cached || caches.match('/index.html')))
-    );
+      }).catch(() => null);
+
+      const timeoutPromise = new Promise(resolve => setTimeout(() => resolve(null), 3000));
+
+      const networkResponse = await Promise.race([networkPromise, timeoutPromise]);
+
+      // Return the network response only if it arrived in time and is ok.
+      if (networkResponse && networkResponse.ok) return networkResponse;
+
+      // Timeout or error status: fall back to cache.
+      const cached = await caches.match(event.request)
+        .then(c => c || caches.match('/index.html'));
+      if (cached) return cached;
+
+      // Nothing in cache; wait for the network result even if it was an error.
+      const finalResponse = await networkPromise;
+      return finalResponse || new Response('Offline', { status: 503 });
+    })());
     return;
   }
 

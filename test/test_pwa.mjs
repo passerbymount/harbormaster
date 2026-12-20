@@ -321,6 +321,95 @@ async function swControlling(page) {
   }
 }
 
+// ── TP-64 / TP-65: SW timeout and error-status fallback ──
+// A third dedicated server: server3SlowMs delays /index.html responses;
+// server3Error makes /index.html return HTTP 500.
+let server3SlowMs = 0;
+let server3Error = false;
+const server3 = createServer((req, res) => {
+  let pathname = req.url.split('?')[0];
+  if (pathname === '/') pathname = '/index.html';
+  const handler = () => {
+    if (pathname === '/index.html') {
+      if (server3Error) {
+        res.writeHead(500);
+        res.end('Internal Server Error');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': MIME['.html'] });
+      res.end(indexHtml);
+      return;
+    }
+    const filepath = join(dir, pathname);
+    if (existsSync(filepath) && statSync(filepath).isFile()) {
+      const type = MIME[extname(filepath).toLowerCase()] || 'application/octet-stream';
+      res.writeHead(200, { 'Content-Type': type });
+      res.end(readFileSync(filepath));
+    } else {
+      res.writeHead(404);
+      res.end('Not found');
+    }
+  };
+  if (server3SlowMs > 0) setTimeout(handler, server3SlowMs); else handler();
+});
+await new Promise(resolve => server3.listen(0, '127.0.0.1', resolve));
+const base3 = `http://127.0.0.1:${server3.address().port}`;
+
+// TP-64: SW falls back to cache within 3 s when the server is slow.
+{
+  const ctx64 = await browser.newContext();
+  const page64 = await ctx64.newPage();
+  try {
+    // Priming load (fast): SW installs and caches the shell.
+    server3SlowMs = 0;
+    server3Error = false;
+    await page64.goto(`${base3}/`);
+    await page64.waitForFunction(() => document.querySelectorAll('#board polygon').length > 0, null, { timeout: 15000 });
+    await swControlling(page64);
+
+    // Reload with server responding slowly (6 s): SW must fall back to cache within 3 s.
+    server3SlowMs = 6000;
+    const t = Date.now();
+    await page64.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+    await page64.waitForFunction(() => document.querySelectorAll('#board polygon').length > 0, null, { timeout: 10000 }).catch(() => {});
+    const elapsed = Date.now() - t;
+    const polygons64 = await page64.evaluate(() => document.querySelectorAll('#board polygon').length).catch(() => 0);
+    check(elapsed < 5000,
+      `TP-64 SW fell back to cache within 3 s on a slow server (took ${elapsed} ms)`);
+    check(polygons64 > 0,
+      `TP-64 board rendered from cache while server was slow (polygons: ${polygons64})`);
+  } finally {
+    server3SlowMs = 0;
+    await ctx64.close();
+  }
+}
+
+// TP-65: SW falls back to cache when server returns an error status.
+{
+  const ctx65 = await browser.newContext();
+  const page65 = await ctx65.newPage();
+  try {
+    // Priming load (ok response): SW installs and caches the shell.
+    server3Error = false;
+    await page65.goto(`${base3}/`);
+    await page65.waitForFunction(() => document.querySelectorAll('#board polygon').length > 0, null, { timeout: 15000 });
+    await swControlling(page65);
+
+    // Reload with server returning 500: SW must serve from cache instead.
+    server3Error = true;
+    await page65.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+    await page65.waitForFunction(() => document.querySelectorAll('#board polygon').length > 0, null, { timeout: 10000 }).catch(() => {});
+    const polygons65 = await page65.evaluate(() => document.querySelectorAll('#board polygon').length).catch(() => 0);
+    check(polygons65 > 0,
+      `TP-65 SW served cached page when server returned 500 (polygons: ${polygons65})`);
+  } finally {
+    server3Error = false;
+    await ctx65.close();
+  }
+}
+
+server3.close();
+
 await browser.close();
 server.close();
 await stopServer2();
